@@ -13,7 +13,8 @@
 bool updateStatus(String paymentId);
 String getData(String paymentId);
 void setupToken();
-void sendLog(
-    String message);
+void sendLog(String message);
+bool updateIndividualStatus(String paymentId, const std::vector<String> &productIds,String storeId);
+String getCounters();
 
 #endif

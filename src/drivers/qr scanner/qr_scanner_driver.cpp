@@ -12,3 +12,8 @@ String scanOrderId()
     String orderId = scanner.readStringUntil('\n');
     return orderId;
 }
+
+bool isScannerAvailable()
+{
+    return scanner.available() > 0;
+}

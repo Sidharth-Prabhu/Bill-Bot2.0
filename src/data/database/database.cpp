@@ -1,12 +1,11 @@
 #include "database.h"
 
-HTTPClient httpClient;
-
 String oldOtp;
 String currentOtp;
 
 bool updateStatus(String paymentId)
 {
+    HTTPClient httpClient;
     String path = closeOrderUrl;
 
     JsonDocument doc;
@@ -39,8 +38,79 @@ bool updateStatus(String paymentId)
     return success;
 }
 
+bool updateIndividualStatus(String paymentId, const std::vector<String> &productIds, String storeId)
+{
+    HTTPClient httpClient;
+    String path = individualCloseUrl;
+
+    JsonDocument doc;
+    doc["bookingPaymentId"] = paymentId;
+    doc["storeId"] = storeId;
+    JsonArray arr = doc["productIds"].to<JsonArray>();
+    for (const String &id : productIds)
+    {
+        arr.add(id);
+    }
+    String body;
+    serializeJson(doc, body);
+    Serial.println("Sending Update:");
+    Serial.println(body);
+
+    String authorization = "Bearer " + token;
+
+    httpClient.begin(path);
+    httpClient.setTimeout(30000);
+    httpClient.addHeader("Content-Type", "application/json");
+    httpClient.addHeader("Authorization", authorization);
+
+    int responseCode = httpClient.PUT(body);
+
+    bool success = false;
+    if (responseCode >= 200 && responseCode < 300)
+    {
+        String resp = httpClient.getString();
+        success = true;
+    }
+    else
+    {
+        Serial.printf("Error in update status! Response code = %d\n", responseCode);
+    }
+
+    httpClient.end();
+    return success;
+}
+
+String getCounters()
+{
+    HTTPClient httpClient;
+    String data = "";
+    String authorization = "Bearer " + token;
+
+    httpClient.begin(countersUrl);
+    httpClient.setTimeout(30000);
+    httpClient.addHeader("Content-Type", "application/json");
+    httpClient.addHeader("Authorization", authorization);
+
+    int responseCode = httpClient.GET();
+    if (responseCode >= 200 && responseCode < 300)
+    {
+        data = httpClient.getString();
+        data.trim();
+    }
+    else
+    {
+        Serial.printf("Error in get counters!, response-code = %d\n", responseCode);
+        sendLog("Error in get counters!, response-code = " + String(responseCode));
+        data = httpClient.getString();
+    }
+    httpClient.end();
+
+    return data;
+}
+
 String getData(String paymentId)
 {
+    HTTPClient httpClient;
     String data = "";
     String path = orderUrl + paymentId;
     String authorization = "Bearer " + token;
@@ -68,6 +138,7 @@ String getData(String paymentId)
 
 void setupToken()
 {
+    HTTPClient httpClient;
     Serial.println("Starting OTP generation...");
 
     const unsigned long OTP_INTERVAL = 5 * 60 * 1000UL;
@@ -134,7 +205,7 @@ void setupToken()
         }
 
         Serial.println("5 minutes passed. Generating new OTP...");
-        displayStatus("Generating new OTP...", 2000);
+        displayStatus("Generating new OTP...", 300);
     }
 
     Serial.println("OTP generation stopped. Proceeding to main program.");
@@ -142,6 +213,7 @@ void setupToken()
 
 void sendLog(String message)
 {
+    HTTPClient httpClient;
     JsonDocument doc;
     doc["device_id"] = getDeviceId();
     doc["message"] = message;
@@ -150,7 +222,7 @@ void sendLog(String message)
     serializeJson(doc, body);
 
     httpClient.begin(logUrl);
-    httpClient.setTimeout(15000);
+    httpClient.setTimeout(30000);
     httpClient.addHeader("apikey", supabaseApiKey);
     httpClient.addHeader("Authorization", "Bearer " + supabaseApiKey);
     httpClient.addHeader("Content-Type", "application/json");

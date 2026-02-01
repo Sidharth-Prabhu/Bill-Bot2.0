@@ -5,7 +5,8 @@
 #include <utils/constants.h>
 #include <HardwareSerial.h>
 
-extern void setupQrScanner();
-extern String scanOrderId();
+void setupQrScanner();
+String scanOrderId();
+bool isScannerAvailable();
 
 #endif

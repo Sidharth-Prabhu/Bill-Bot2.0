@@ -1,50 +1,51 @@
 #include "bill_bot_system.h"
 
+// bool showedReadyToScan = false;
+
 void setupSystem()
 {
     Serial.begin(9600);
+    Serial.println("Serial Initialized!");
 
-    // setupSoftReset();
     setupDisplay();
-
     setupQrScanner();
     setupPrinter();
 
-    Serial.println("Serial Initialized!");
+    // TODO
+    // currentVersion = "1.1.7";
     currentVersion = readFirmwareVersion();
-    // token = readToken();
+    token = readToken();
 
     setupWifi();
-    syncTime();
     checkFirmwareUpdate();
     sendLog("Firmware Version: " + currentVersion);
 
     checkToken();
+    displayStatus("Loading...", 100);
+    fetchAndStoreCounters();
+    syncTime();
+
     Serial.println("System Started!");
 }
 
 void manageSystem()
 {
     handleDisplay();
-    String strength = String(getWifiStrength());
-
-    if (isWifiNotStrong())
-    {
-        strength = String(getWifiStrength());
-        displayStatus("Weak WiFi signal!\n" + strength, 300);
-        return;
-    }
 
     if (!isWifiConnected())
     {
-        displayStatus("Wifi Lost!\nReconnecting...", 300);
-        return;
+        displayStatus("WiFi Lost...",300);
+        openConfigPortal("Wi-Fi lost at runtime. Opening portal...", true);
     }
+
+    // if (isWifiConnected() && !isInternetAvailable())
+    // {
+    //     openConfigPortal("Internet lost at runtime. Opening portal...", false);
+    // }
 
     if (noPaper())
     {
-        strength = String(getWifiStrength());
-        displayStatus("Sorry,Paper not Available!\n" + strength, 300);
+        displayStatus("Sorry,Paper not Available!", 100);
         return;
     }
 
@@ -58,242 +59,172 @@ void manageSystem()
     }
 
     String readedId;
-    strength = String(getWifiStrength());
-    displayStatus("Ready to Scan!\n" + strength, 300);
+    displayStatus("Ready to Scan!", 100);
+    // if (!showedReadyToScan)
+    // {
+    //     displayStatus("Ready to Scan!", 100);
+    //     showedReadyToScan = true;
+    // }
 
-    while (readedId.isEmpty())
+    // TODO
+    if (isScannerAvailable())
     {
-        handleDisplay();
+        // TODO
+        readedId = scanOrderId();
+        // readedId = Serial.readStringUntil('\n');
 
-        // checkReset();
-        if (isWifiNotStrong())
-        {
-            strength = String(getWifiStrength());
-            displayStatus("Weak WiFi signal!\n" + strength, 300);
-            continue;
-        }
+        if (readedId.isEmpty())
+            return;
 
-        else if (!isWifiConnected())
-        {
-            displayStatus("WiFi Lost!\nReconnecting...", 300);
-            continue;
-        }
+        // showedReadyToScan = false;
+        displayStatus("Qr Scanned.\nPlease wait.", 100);
+        unsigned long startTime = millis();
 
-        else if (noPaper())
-        {
-            strength = String(getWifiStrength());
-            displayStatus("Sorry, Paper not Available!\n" + strength, 300);
-            continue;
-        }
+        readedId.trim();
+        Serial.println(readedId);
 
-        else
-        {
-            strength = String(getWifiStrength());
-            displayStatus("Ready to Scan!\n" + strength, 300);
-            readedId = scanOrderId();
-            // readedId = Serial.readStringUntil('\n');
-            delay(300);
-        }
-    };
-    displayStatus("Qr Scanned.\nPlease wait.", 1000);
-    unsigned long startTime = millis();
+        checkTestPrint(readedId);
 
-    readedId.trim();
-    Serial.println(readedId);
+        int startIndex = readedId.indexOf('$');
+        int endIndex = readedId.lastIndexOf('$');
 
-    int startIndex = readedId.indexOf('$');
-    int endIndex = readedId.lastIndexOf('$');
+        if (isInvalidId(startIndex, endIndex))
+            return;
 
-    if (isInvalidId(startIndex, endIndex))
-        return;
+        String paymentId = readedId.substring(startIndex + 1, endIndex);
+        Serial.print("Payment ID: ");
+        Serial.println(paymentId);
+        unsigned long fetchingStartTime = millis();
 
-    String paymentId = readedId.substring(startIndex + 1, endIndex);
-    Serial.print("Payment ID: ");
-    Serial.println(paymentId);
-    unsigned long fetchingStartTime = millis();
+        // Serial.println("Getting Data...");
+        displayStatus("Getting Order Details.\nPlease wait.", 100);
 
-    Serial.println("Getting Data...");
-    displayStatus("Getting Order Details...", 100);
-
-    const int maxRetries = 3;
-    int attempt = 0;
-    String fetchedData;
-
-    int delayMs = 500;
-
-    while (attempt < maxRetries)
-    {
-        if (!isWifiConnected())
-            break;
-
-        if (isWifiNotStrong())
-            break;
-
+        String fetchedData;
         fetchedData = getData(paymentId);
-        if (!fetchedData.isEmpty())
-            break;
 
-        attempt++;
-        Serial.println("Retrying API call...");
-        delay(delayMs);
-        delayMs *= 2;
-    }
-
-    if (fetchedData.isEmpty())
-    {
-        Serial.println("Failed to fetch data.");
-        sendLog("Fetched Data is Empty.");
-        displayStatus("Server busy or Wi-Fi down.Try again later.", 1000);
-        return;
-    }
-
-    int separatorIndex = fetchedData.indexOf(':');
-    int responseCode = 0;
-    String data = "";
-
-    if (separatorIndex > 0)
-    {
-        responseCode = fetchedData.substring(0, separatorIndex).toInt();
-        data = fetchedData.substring(separatorIndex + 1);
-    }
-
-    unsigned long fetchingEndTime = millis();
-    unsigned long fetchingTimeTaken = calculateTimeTaken(fetchingStartTime, fetchingEndTime);
-
-    Serial.print("Time Taken for Fetching Data: ");
-    Serial.print(fetchingTimeTaken);
-    Serial.println(" - seconds");
-
-    if (responseCode < 0)
-    {
-        Serial.println("Failed to fetch data.Server busy or Wi-Fidown.Try again later.");
-        sendLog("Negative response code - " + String(responseCode));
-        displayStatus("Server busy or Wi-Fi down.Try again later.", 2000);
-        return;
-    }
-
-    if (responseCode == 401)
-    {
-        sendLog("Token Expired: " + String(responseCode));
-        setNewToken();
-        return;
-    }
-
-    if (!(responseCode >= 200 && responseCode < 300))
-    {
-        Serial.print("Response Code: ");
-        Serial.println(responseCode);
-        Serial.print("Fetched Data: ");
-        Serial.println(data);
-        String code = String(responseCode);
-        sendLog("Something went wrong: " + code);
-        displayStatus("Something went wrong: " + code, 2000);
-        return;
-    }
-
-    if (responseCode >= 200 && responseCode < 300)
-    {
-        JsonDocument doc;
-        DeserializationError error = deserializeJson(doc, data);
-
-        if (error)
+        if (fetchedData.isEmpty())
         {
-            sendLog("Order not found! JSON Error: " + String(error.c_str()));
-            Serial.print("Order not found! JSON Error: ");
-            displayStatus("Order not found!", 2000);
-            Serial.println(error.c_str());
-            Serial.println("Fetched Data: " + data);
+            Serial.println("Failed to fetch data.");
+            sendLog("Fetched Data is Empty.");
+            displayStatus("Server busy.Try again later.", 300);
             return;
         }
 
-        String billNo = doc["data"]["orderId"].as<String>();
-        String dateTz = doc["data"]["dateTz"].as<String>();
-        String timeStr = getTimeFromISO(dateTz);
-        String dateStr = getDateFromISO(dateTz);
-        String status = doc["data"]["status"].as<String>();
-        String paymentStatus = doc["data"]["paymentStatus"].as<String>();
+        int separatorIndex = fetchedData.indexOf(':');
+        int responseCode = 0;
+        String data = "";
 
-        if (billNo.isEmpty())
+        if (separatorIndex > 0)
         {
-            String code = String(responseCode);
-            sendLog("Bill No Empty: " + code);
-            displayStatus("Order not found!", 2000);
-            Serial.println("Order not found!");
-            return;
+            responseCode = fetchedData.substring(0, separatorIndex).toInt();
+            data = fetchedData.substring(separatorIndex + 1);
         }
 
-        // Serial.print("BillNo: ");
-        // Serial.println(billNo);
-        // Serial.print("Status: ");
-        // Serial.println(status);
-        // Serial.print("Payment-Status: ");
-        // Serial.println(paymentStatus);
-        // Serial.print("Date: ");
-        // Serial.println(dateStr);
-        // Serial.print("Time: ");
-        // Serial.println(timeStr);
+        unsigned long fetchingEndTime = millis();
+        unsigned long fetchingTimeTaken = calculateTimeTaken(fetchingStartTime, fetchingEndTime);
 
-        if (paymentStatus != "COMPLETED")
-        {
-            Serial.println("Payment Pending!");
-            displayStatus("Payment Pending!", 2000);
-            return;
-        }
+        Serial.print("Time Taken for Fetching Data: ");
+        Serial.print(fetchingTimeTaken);
+        Serial.println(" - seconds");
 
-        if (status == "COMPLETED")
-        {
-            Serial.println("Your bill is already generated!");
-            displayStatus("Your Bill is Already Printed!", 2000);
-            // return;
-        }
+        handleFailedResponse(responseCode, data);
+        
 
-        if (status == "ORDER-PLACED" || status == "INITIATED" || status == "OPEN" || status == "COMPLETED")
+        if (responseCode >= 200 && responseCode < 300)
         {
-            Serial.println("Your Bill - " + billNo + " is Printing!");
-            displayStatus("Your Bill - " + billNo + " is Printing!", 1000);
-            printHeader(dateStr, timeStr, billNo);
-            double quantityTotal = 0;
-            int quantityCount = 0;
-            int itemCount = 0;
-            JsonArray orderItems = doc["data"]["order"];
-            for (JsonObject item : orderItems)
+            JsonDocument doc;
+            DeserializationError error = deserializeJson(doc, data);
+
+            if (error)
+                handleJsonError(error, data);
+
+            // Common Details
+            String billNo = doc["data"]["orderId"].as<String>();
+            String dateTz = doc["data"]["dateTz"].as<String>();
+            String storeId = doc["data"]["storeId"].as<String>();
+            String timeStr = getTimeFromISO(dateTz);
+            String dateStr = getDateFromISO(dateTz);
+            String status = doc["data"]["status"].as<String>();
+            String paymentStatus = doc["data"]["paymentStatus"].as<String>();
+
+            if (billNo.isEmpty())
+                handleEmptyBillNo(billNo, responseCode);
+
+            // Serial.print("BillNo: ");
+            // Serial.println(billNo);
+            // Serial.print("Status: ");
+            // Serial.println(status);
+            // Serial.print("Payment-Status: ");
+            // Serial.println(paymentStatus);
+            // Serial.print("Date: ");
+            // Serial.println(dateStr);
+            // Serial.print("Time: ");
+            // Serial.println(timeStr);
+
+            // TODO
+            if (status == "COMPLETED")
             {
-                printEachItem(item, quantityCount, quantityTotal, itemCount);
-            }
-            printFooter(quantityTotal, itemCount, quantityCount);
-            // Serial.printf("itemCount: %d\ntotalQuantity: %d\ngrandTotal: %.2f\n", itemCount, quantityCount, quantityTotal);
-            // resetPrinter();
-            displayStatus("Thank You!\nYour Bill - " + billNo + " is Printed!", 1000);
-            delay(2000);
-            if (noPaper())
-            {
-                Serial.println("Paper not Avalailable! Not Updating!");
-                sendLog("Paper Out Not Updating: " + paymentId);
+                // Serial.println("Your bill is already generated!");
+                displayStatus("Your Bill is Already Printed!", 300);
                 return;
             }
 
-            if (isWifiConnected() && !isWifiNotStrong())
+            // TODO
+            if (status == "ORDER-PLACED" || status == "INITIATED" || status == "OPEN")
             {
-                bool isSuccess = updateStatus(paymentId);
-                if (!isSuccess)
-                {
-                    sendLog("Server Issue Not Updating, Saved : " + paymentId);
-                    saveId(paymentId);
-                }
-                Serial.println("Updated Successfully!");
-            }
-            else
-            {
-                saveId(paymentId);
-                sendLog("WiFi Issue Not Updating, Saved : " + paymentId);
-            }
+                // Serial.println("Your Bill - " + billNo + " is Printing!");
+                displayStatus("Your Bill - " + billNo + " is Printing!", 100);
 
-            unsigned long endTime = millis();
-            unsigned long totalTimeTaken = calculateTimeTaken(startTime, endTime);
-            Serial.print("Total Time taken: ");
-            Serial.print(totalTimeTaken);
-            Serial.println(" - seconds");
-            return;
+                JsonArray orderItems = doc["data"]["order"];
+
+                groupOrders(orderItems);
+                // if (!printGroupedOrders(paymentId, dateStr, timeStr, billNo, storeId))
+                // {
+                //     displayStatus("Thank You!\nYour Bill - " + billNo + " is Printed!", 100);
+                //     Serial.println("Stopped due to paper out!");
+                //     sendLog("Paper Out Not Updating: " + paymentId);
+                //     return;
+                // }
+                printGroupedOrders(paymentId, dateStr, timeStr, billNo, storeId);
+                displayStatus("Thank You!\nYour Bill - " + billNo + " is Printed!", 100);
+
+                // delay(500);
+
+                // if (noPaper())
+                // {
+                //     Serial.println("Paper not Avalailable! Not Updating!");
+                //     sendLog("Paper Out Not Updating: " + paymentId);
+                //     return;
+                // }
+
+                if (isWifiConnected())
+                {
+                    bool isSuccess = updateStatus(paymentId);
+                    if (!isSuccess)
+                    {
+                        sendLog("Server Issue Not Updating, Saved : " + paymentId);
+                        saveId(paymentId);
+                    }
+                    // if (!printedProductIds.empty())
+                    // {
+                    //     updateIndividualStatus(paymentId, printedProductIds, storeId);
+                    // }
+
+                    Serial.println("Updated Successfully!");
+                }
+                else
+                {
+                    saveId(paymentId);
+                    sendLog("WiFi Issue Not Updating, Saved : " + paymentId);
+                }
+
+                unsigned long endTime = millis();
+                unsigned long totalTimeTaken = calculateTimeTaken(startTime, endTime);
+                Serial.print("Total Time taken: ");
+                Serial.print(totalTimeTaken);
+                Serial.println(" - seconds");
+                return;
+            }
         }
     }
 }

@@ -33,6 +33,11 @@ void onPrinterData()
             Serial.println("Paper out detected!");
             printerBlocked = true;
         }
+        else if (asb & 0x0C)
+        {
+            Serial.println("Paper out detected!");
+            printerBlocked = true;
+        }
         else if (asb == 0x00)
         {
             Serial.println("Paper OK again.");
@@ -51,13 +56,14 @@ void setupPrinter()
     printer.setRxFIFOFull(1);
 }
 
-void printHeader(String date, String time, String billNo)
+void printHeader(String date, String time, String billNo, String counterName)
 {
     printer.write(jusify_center_command, sizeof(jusify_center_command));
     printer.write(bold_on_command, sizeof(bold_on_command));
     printer.write(font_medium_command, sizeof(font_medium_command));
     printer.println(F("RIT SALES CANTEEN"));
     printer.write(fontsize_default_command, sizeof(fontsize_default_command));
+    printer.println(counterName);
     printer.printf("BILL NO: %s\n", billNo);
     printer.printf("%s %s\n", date, time);
     printer.println(F("- - - - - - - - - - - - - - - -"));
@@ -112,5 +118,12 @@ bool isPaperOut()
 
 bool noPaper()
 {
-    return printerBlocked || isPaperNearEnd() || isPaperOut();
+    return printerBlocked || isPaperOut();
+}
+
+void printDemoTest()
+{
+    printHeader("test-date", "test-time", "test-billno", "test-counter");
+    printItem("test-item", 1, 00, 00);
+    printFooter(00, 1, 1);
 }

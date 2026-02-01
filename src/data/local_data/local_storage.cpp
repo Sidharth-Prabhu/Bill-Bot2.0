@@ -14,7 +14,13 @@ void saveToken(const String &fetchedToken)
 String readToken()
 {
     preferences.begin("local", false);
-    String token = preferences.getString("token", "");
+    String token = "";
+
+    if (preferences.isKey("token"))
+    {
+        token = preferences.getString("token", "");
+    }
+
     preferences.end();
     return token;
 }
@@ -30,7 +36,13 @@ void clearToken()
 String readFirmwareVersion()
 {
     preferences.begin("local", false);
-    String version = preferences.getString("version", "1.0.0");
+    String version = "";
+
+    if (preferences.isKey("version"))
+    {
+        version = preferences.getString("version", "1.0.0");
+    }
+
     preferences.end();
     return version;
 }
@@ -52,7 +64,6 @@ void clearFirmwareVersion()
     preferences.end();
 }
 
-
 void saveId(const String &paymentId)
 {
     preferences.begin("local", false);
@@ -65,7 +76,13 @@ void saveId(const String &paymentId)
 String readId()
 {
     preferences.begin("local", false);
-    String id = preferences.getString("id", "");
+
+    String id = "";
+    if (preferences.isKey("id"))
+    {
+        id = preferences.getString("id");
+    }
+
     preferences.end();
     return id;
 }

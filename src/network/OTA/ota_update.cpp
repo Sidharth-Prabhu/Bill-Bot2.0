@@ -27,14 +27,14 @@ void checkFirmwareUpdate()
 
       if (serverVersion == currentVersion)
       {
-        Serial.println("No New Version Available!");
-        displayStatus("No New Version Available!",2000);
+        // Serial.println("No New Version Available!");
+        displayStatus("No New Version Available!",300);
       }
       else
       {
-        Serial.println("New Version Available!");
-        displayStatus("New Version Available!",2000);
-        Serial.println("New firmware available. Initiating OTA...");
+        // Serial.println("New Version Available!");
+        displayStatus("New Version Available!",300);
+        // Serial.println("New firmware available. Initiating OTA...");
         displayStatus("New firmware available.\nInitiating OTA...",300);
         performOTA();
       }
@@ -71,8 +71,8 @@ void performOTA()
 
           if (written == firmwareSize)
           {
-            Serial.println("Firmware written successfully.");
-            displayStatus("Firmware updated successfully.",2000);
+            // Serial.println("Firmware written successfully.");
+            displayStatus("Firmware updated successfully.",300);
           }
           else
           {
@@ -85,8 +85,8 @@ void performOTA()
 
           if (Update.end())
           {
-            Serial.println("OTA completed. Rebooting...");
-            displayStatus("OTA completed. Rebooting...",2000);
+            // Serial.println("OTA completed. Rebooting...");
+            displayStatus("OTA completed. Rebooting...",300);
             saveFirmwareVersion(serverVersion);
             delay(2000);
             ESP.restart();
@@ -95,26 +95,26 @@ void performOTA()
           {
             Serial.print("Update failed. Error: ");
             Serial.println(Update.getError());
-            displayStatus("Update failed.",2000);
+            displayStatus("Update failed.",300);
           }
         }
         else
         {
-          Serial.println("Not enough space to begin OTA.");
-          displayStatus("Not enough space to begin OTA.",2000);
+          // Serial.println("Not enough space to begin OTA.");
+          displayStatus("Not enough space to begin OTA.",300);
         }
       }
       else
       {
-        Serial.println("Invalid content length.");
-        displayStatus("Invalid content length.",2000);
+        // Serial.println("Invalid content length.");
+        displayStatus("Invalid content length.",300);
       }
     }
     else
     {
       Serial.print("Failed to download firmware. HTTP Code: ");
       Serial.println(responseCode);
-      displayStatus("Failed to download firmware.",2000);
+      displayStatus("Failed to download firmware.",300);
     }
     http.end();
   }
