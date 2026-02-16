@@ -24,7 +24,7 @@ void setupWifi()
 {
     wm.setWiFiAutoReconnect(true);
     wm.setWebServerCallback(webServerCallBackIntitial);
-    wm.setConfigPortalTimeout(180);
+    wm.setConfigPortalTimeout(15);
 
     // Serial.println("Connecting to Wi-Fi...");
     displayStatus("Connecting to Wi-Fi...", 300);
@@ -92,7 +92,7 @@ void openConfigPortal(String reason, bool isLost)
 {
     Serial.println(reason);
 
-    wm.setConfigPortalTimeout(180);
+    wm.setConfigPortalTimeout(15);
     wm.setBreakAfterConfig(false);
     wm.setWebServerCallback(isLost ? webServerCallBackLost : webServerCallBackNoInternet);
 
