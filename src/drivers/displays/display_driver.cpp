@@ -81,7 +81,7 @@ void setupDisplay()
     ui_init();
     displayStatus("Loading...", 100);
     unsigned long start = millis();
-    while (millis() - start < 100)
+    while (millis() - start < 8000)
     {
         handleDisplay();
     }

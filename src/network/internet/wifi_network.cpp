@@ -24,7 +24,7 @@ void setupWifi()
 {
     wm.setWiFiAutoReconnect(true);
     wm.setWebServerCallback(webServerCallBackIntitial);
-    wm.setConfigPortalTimeout(15);
+    wm.setConfigPortalTimeout(60);
 
     // Serial.println("Connecting to Wi-Fi...");
     displayStatus("Connecting to Wi-Fi...", 300);

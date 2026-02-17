@@ -69,7 +69,7 @@ void groupOrders(JsonArray orders)
         item.counterName = getCounterName(item.counterId);
 
         // TODO
-        if (item.orderStatus == "ORDER-PLACED" || item.orderStatus == "INITIATED" || item.orderStatus == "OPEN")
+        if (item.orderStatus == "OPEN")
         {
             groupedOrders[item.counterId].push_back(item);
         }
@@ -236,7 +236,7 @@ void handleFailedResponse(int responseCode, String data)
     {
         // Serial.println("Failed to fetch data.Server busy or Wi-Fidown.Try again later.");
         sendLog("Negative response code - " + String(responseCode));
-        displayStatus("Wi-Fi down.Try again later.", 300);
+        displayStatus("Server busy.Try again later.", 500);
         return;
     }
 

@@ -23,7 +23,6 @@ void setupSystem()
     checkToken();
     displayStatus("Loading...", 100);
     fetchAndStoreCounters();
-    syncTime();
 
     Serial.println("System Started!");
 }
@@ -34,7 +33,7 @@ void manageSystem()
 
     if (!isWifiConnected())
     {
-        displayStatus("WiFi Lost...",300);
+        displayStatus("WiFi Lost...", 300);
         openConfigPortal("Wi-Fi lost at runtime. Opening portal...", true);
     }
 
@@ -128,7 +127,6 @@ void manageSystem()
         Serial.println(" - seconds");
 
         handleFailedResponse(responseCode, data);
-        
 
         if (responseCode >= 200 && responseCode < 300)
         {
@@ -161,16 +159,23 @@ void manageSystem()
             // Serial.print("Time: ");
             // Serial.println(timeStr);
 
-            // TODO
-            if (status == "COMPLETED")
+            if (paymentStatus != "COMPLETED")
             {
                 // Serial.println("Your bill is already generated!");
-                displayStatus("Your Bill is Already Printed!", 300);
+                displayStatus("Payment Pending!", 500);
                 return;
             }
 
             // TODO
-            if (status == "ORDER-PLACED" || status == "INITIATED" || status == "OPEN")
+            if (status == "COMPLETED")
+            {
+                // Serial.println("Your bill is already generated!");
+                displayStatus("Your Bill is Already Printed!", 500);
+                return;
+            }
+
+            // TODO
+            if (status == "OPEN")
             {
                 // Serial.println("Your Bill - " + billNo + " is Printing!");
                 displayStatus("Your Bill - " + billNo + " is Printing!", 100);
