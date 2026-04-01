@@ -41,7 +41,6 @@ void checkToken();
 void setNewToken();
 bool isInvalidId(String readedId);
 String getDeviceId();
-void checkTestPrint(String readedId);
 void handleFailedResponse(int responseCode,String data);
 void handleJsonError(DeserializationError error,String data);
 void handleEmptyBillNo(String billNo,int responseCode);

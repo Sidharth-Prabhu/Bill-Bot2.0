@@ -224,15 +224,6 @@ String getDeviceId()
     return String("Esp 32 - " + deviceId);
 }
 
-void checkTestPrint(String readedId)
-{
-    if (readedId == "TEST-PRINT")
-    {
-        displayStatus("Printing Demo Bill.", 100);
-        printDemoTest();
-        return;
-    }
-}
 
 void handleFailedResponse(int responseCode, String data)
 {

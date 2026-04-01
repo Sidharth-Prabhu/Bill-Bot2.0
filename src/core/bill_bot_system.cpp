@@ -60,11 +60,16 @@ void manageSystem()
         readedId.trim();
         Serial.println(readedId);
 
-        checkTestPrint(readedId);
-
+        if (readedId == "TEST-PRINT")
+        {
+            displayStatus("Printing Demo Bill.", 100);
+            printDemoTest();
+            return;
+        }
+        
         if (isInvalidId(readedId))
             return;
-        
+
         int startIndex = readedId.indexOf('$');
         int endIndex = readedId.lastIndexOf('$');
 
