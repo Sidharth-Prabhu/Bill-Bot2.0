@@ -1,7 +1,6 @@
 #include "helpers.h"
 
 std::map<String, std::vector<OrderItem>> groupedOrders;
-std::vector<String> printedProductIds;
 std::vector<Counter> counterList;
 
 String getCounterName(String counterId)
@@ -79,7 +78,6 @@ void groupOrders(JsonArray orders)
 void printGroupedOrders(String paymentId, String date, String time, String billNo, String storeId)
 {
     Serial.println("Printing Grouped Orders.");
-    printedProductIds.clear();
 
     for (auto &entry : groupedOrders)
     {
@@ -106,26 +104,12 @@ void printGroupedOrders(String paymentId, String date, String time, String billN
 
         if (noPaper())
         {
-            // Serial.println("Paper not Available! Not Updating: " + counterId);
             sendLog("Paper Out | Payment ID - " + paymentId + " | Counter -" + counterId);
-            // if (!printedProductIds.empty())
-            // {
-            //     updateIndividualStatus(paymentId, printedProductIds, storeId);
-            // }
-
             return;
         }
-
-        for (auto &item : entry.second)
-        {
-            printedProductIds.push_back(item.productId);
-        }
-
         Serial.printf("itemCount: %d\ntotalQuantity: %d\ngrandTotal: %.2f\n",
                       itemCount, quantityCount, quantityTotal);
     }
-
-    // return true;
 }
 
 String generateOTP()
@@ -199,14 +183,34 @@ void setNewToken()
     ESP.restart();
 }
 
-bool isInvalidId(int startIndex, int endIndex)
+bool isInvalidId(String readedId)
 {
-    if (startIndex == -1 || endIndex == -1 || endIndex <= startIndex)
+    int indexCount = 0;
+
+    for (char c : readedId)
     {
-        // Serial.println("Invalid Id!");
+        if (c == '$')
+        {
+            indexCount++;
+        }
+    }
+
+    if (indexCount != 2)
+    {
         displayStatus("Invalid ID, Try again!", 300);
         return true;
     }
+    
+    
+    int startIndex = readedId.indexOf('$');
+    int endIndex = readedId.lastIndexOf('$');
+
+    if (startIndex == -1 || endIndex == -1 || endIndex <= startIndex)
+    {
+        displayStatus("Invalid ID, Try again!", 300);
+        return true;
+    }
+    
     return false;
 }
 
@@ -236,7 +240,7 @@ void handleFailedResponse(int responseCode, String data)
     {
         // Serial.println("Failed to fetch data.Server busy or Wi-Fidown.Try again later.");
         sendLog("Negative response code - " + String(responseCode));
-        displayStatus("Server busy.Try again later.", 500);
+        displayStatus("WiFi has no internet.\nTry again.", 500);
         return;
     }
 
@@ -254,6 +258,30 @@ void handleFailedResponse(int responseCode, String data)
         Serial.print("Fetched Data: ");
         Serial.println(data);
         String code = String(responseCode);
+
+        if (responseCode == 400)
+        {
+            JsonDocument doc;
+            DeserializationError error = deserializeJson(doc, data);
+
+            String errorCode = doc["code"];
+            String errorMessage = doc["message"];
+            bool isOtherDeviceProcessing = errorMessage.indexOf("Multiple actions") > -1;
+            bool isBillAlreadyPrinted = errorMessage.indexOf("Order already served") > -1;
+
+            if (errorCode == "ERR_PBEE_0017" or isBillAlreadyPrinted)
+            {
+                displayStatus("Your bill is Already Printed.", 500);
+                return;
+            }
+
+            if (errorCode == "ERR_PBEE_0016" || isOtherDeviceProcessing)
+            {
+                displayStatus("Other Device processing\n your order.", 500);
+                return;
+            }
+        }
+
         sendLog("Something went wrong: " + code);
         displayStatus("Something went wrong.\nTry again." + code, 300);
         return;
@@ -264,7 +292,7 @@ void handleJsonError(DeserializationError error, String data)
 {
 
     sendLog("Order not found! JSON Error: " + String(error.c_str()));
-    displayStatus("Order not found!", 300);
+    displayStatus("Order not found!", 500);
     Serial.print("Order not found! JSON Error: ");
     Serial.println(error.c_str());
     Serial.println("Fetched Data: " + data);
@@ -276,22 +304,5 @@ void handleEmptyBillNo(String billNo, int responseCode)
     String code = String(responseCode);
     sendLog("Bill No Empty: " + code);
     displayStatus("Order not found!", 300);
-    // Serial.println("Order not found!");
     return;
-}
-
-void syncTime()
-{
-    Serial.println("Syncing NTP time for SSL...");
-    displayStatus("Loading...", 100);
-    configTime(0, 0, "pool.ntp.org", "time.nist.gov");
-    struct tm timeinfo;
-    if (!getLocalTime(&timeinfo, 10000))
-    {
-        Serial.println("Failed to sync time!");
-    }
-    else
-    {
-        Serial.println("Time synchronized successfully");
-    }
 }
