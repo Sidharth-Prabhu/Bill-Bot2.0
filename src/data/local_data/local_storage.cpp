@@ -2,36 +2,46 @@
 
 Preferences preferences;
 
-void saveToken(const String &fetchedToken)
+// ============================================================
+// API Key Storage (persisted in NVS flash)
+// The API key is received during OTP-based pairing with the
+// Spring Boot backend and persists across reboots.
+// ============================================================
+
+void saveApiKey(const String &key)
 {
     preferences.begin("local", false);
-    preferences.putString("token", fetchedToken);
-    Serial.print("Token Saved:");
-    Serial.println(fetchedToken.c_str());
+    preferences.putString("apiKey", key);
+    Serial.print("API Key Saved: ");
+    Serial.println(key.c_str());
     preferences.end();
 }
 
-String readToken()
+String readApiKey()
 {
     preferences.begin("local", false);
-    String token = "";
+    String key = "";
 
-    if (preferences.isKey("token"))
+    if (preferences.isKey("apiKey"))
     {
-        token = preferences.getString("token", "");
+        key = preferences.getString("apiKey", "");
     }
 
     preferences.end();
-    return token;
+    return key;
 }
 
-void clearToken()
+void clearApiKey()
 {
     preferences.begin("local", false);
-    preferences.remove("token");
-    Serial.println("Token Cleared!");
+    preferences.remove("apiKey");
+    Serial.println("API Key Cleared!");
     preferences.end();
 }
+
+// ============================================================
+// Firmware Version Storage (for OTA updates)
+// ============================================================
 
 String readFirmwareVersion()
 {
@@ -63,6 +73,10 @@ void clearFirmwareVersion()
     Serial.println("Firmware Version Cleared!");
     preferences.end();
 }
+
+// ============================================================
+// Last Processed Order ID (duplicate print detection)
+// ============================================================
 
 void saveId(const String &paymentId)
 {

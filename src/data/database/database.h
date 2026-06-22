@@ -10,9 +10,22 @@
 #include <drivers/displays/display_driver.h>
 #include <network/internet/wifi_network.h>
 
-String getData(String paymentId);
-void setupToken();
+// Fetch order details from Spring Boot backend using X-API-KEY auth
+// Returns "responseCode:responseBody" string
+String getData(String orderNumber);
+
+// Mark an order as delivered after successful printing
+bool markOrderDelivered(String orderNumber);
+
+// OTP-based pairing with the Spring Boot backend
+// Generates OTP, displays on screen, polls /api/terminals/pair
+// until admin links the device. Saves received API key to NVS.
+void setupPairing();
+
+// Validate stored API key against the backend
+bool validateApiKey();
+
+// Send device log to the backend's /api/device-logs endpoint
 void sendLog(String message);
-String getCounters();
 
 #endif

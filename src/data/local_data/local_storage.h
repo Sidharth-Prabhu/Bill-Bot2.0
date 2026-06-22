@@ -3,14 +3,17 @@
 
 #include <Preferences.h>
 
-void saveToken(const String &fetchedToken);
-String readToken();
-void clearToken();
+// API Key storage (replaces old JWT token storage)
+void saveApiKey(const String &key);
+String readApiKey();
+void clearApiKey();
 
+// Firmware version storage (for OTA)
 String readFirmwareVersion();
 void saveFirmwareVersion(const String &newVersion);
 void clearFirmwareVersion();
 
+// Last processed order ID storage (duplicate detection)
 String readId();
 void saveId(const String &paymentId);
 void clearId();

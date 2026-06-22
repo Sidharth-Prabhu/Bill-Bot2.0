@@ -11,44 +11,43 @@
 #include <map>
 #include <vector>
 
+// Order item structure — matches Spring Boot backend response
 struct OrderItem
 {
-    String name;
-    String counterId;
-    String productId;
-    String orderStatus;
-    String counterName;
+    String name;         // productName from backend
+    int stallId;         // stallId (replaces old counterId)
+    long productId;      // product database ID
+    String stallName;    // stallName (replaces old counterName)
     int quantity;
-    double price;
+    double price;        // price in rupees (no /100 conversion needed)
 };
 
-struct Counter
-{
-    String name;
-    String id;
-};
-
-extern std::map<String, std::vector<OrderItem>> groupedOrders;
-extern std::vector<String> printedProductIds;
-extern std::vector<Counter> counterList;
-
+// OTP generation
 String generateOTP();
 String generateUniqueOTP(String oldOtp);
+
+// Timestamp parsing
 String getTimeFromISO(String isoTimestamp);
 String getDateFromISO(String isoTimestamp);
+
+// Timing
 unsigned long calculateTimeTaken(unsigned long startTime, unsigned long endTime);
-void checkToken();
-void setNewToken();
-bool isInvalidId(String readedId);
+
+// API key checking / re-pairing
+void checkApiKey();
+void requestNewPairing();
+
+// Device identification
 String getDeviceId();
-void handleFailedResponse(int responseCode,String data);
-void handleJsonError(DeserializationError error,String data);
-void handleEmptyBillNo(String billNo,int responseCode);
-void fetchAndStoreCounters();
-void syncTime();
 
+// Error handling
+void handleFailedResponse(int responseCode, String data);
+void handleJsonError(DeserializationError error, String data);
+void handleEmptyBillNo(String billNo, int responseCode);
 
+// Order grouping (group items by stall for separate counter prints)
+extern std::map<int, std::vector<OrderItem>> groupedOrders;
 void groupOrders(JsonArray orders);
-void printGroupedOrders(String paymentId, String date, String time, String billNo,String storeId);
+void printGroupedOrders(String orderNumber, String date, String time, String billNo);
 
 #endif

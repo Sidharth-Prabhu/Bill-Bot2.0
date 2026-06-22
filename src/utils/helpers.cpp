@@ -1,37 +1,38 @@
 #include "helpers.h"
 
-std::map<String, std::vector<OrderItem>> groupedOrders;
-std::vector<Counter> counterList;
+// Grouped orders: key = stallId, value = list of items for that stall
+std::map<int, std::vector<OrderItem>> groupedOrders;
 
-String getCounterName(String counterId)
+// ============================================================
+// ORDER GROUPING
+// Groups order items by stallId for separate counter prints.
+// The Spring Boot backend provides items with stallId and
+// stallName directly — no separate counter lookup needed.
+// ============================================================
+
+void groupOrders(JsonArray orders)
 {
-    for (auto counter : counterList)
+    groupedOrders.clear();
+    Serial.println("Grouping Orders!");
+
+    for (JsonObject order : orders)
     {
-        if (counterId == counter.id)
-        {
-            return counter.name;
-        }
-    }
-    return "NULL";
-}
+        OrderItem item;
+        item.name = order["productName"].as<String>();
+        item.stallId = order["stallId"].as<int>();
+        item.productId = order["productId"].as<long>();
+        item.stallName = order["stallName"].as<String>();
+        // Price is already in rupees from Spring Boot — no /100 conversion needed
+        item.price = order["price"].as<double>();
+        item.quantity = order["quantity"].as<int>();
 
-void fetchAndStoreCounters()
-{
-    String counterData = getCounters();
-    JsonDocument doc;
-    deserializeJson(doc, counterData);
-
-    JsonArray counters = doc["data"];
-
-    for (auto counterData : counters)
-    {
-        Counter counter;
-        counter.id = (const char *)counterData["counterId"];
-        counter.name = (const char *)counterData["name"];
-
-        counterList.push_back(counter);
+        groupedOrders[item.stallId].push_back(item);
     }
 }
+
+// ============================================================
+// PRINT EACH ITEM
+// ============================================================
 
 void printEachItem(OrderItem item, int &quantityCount, double &quantityTotal, int &itemCount)
 {
@@ -50,32 +51,13 @@ void printEachItem(OrderItem item, int &quantityCount, double &quantityTotal, in
                   name.c_str(), price, quantity, total);
 }
 
-void groupOrders(JsonArray orders)
-{
-    groupedOrders.clear();
-    Serial.println("Grouping Orders!");
+// ============================================================
+// PRINT GROUPED ORDERS
+// Prints one receipt per stall/counter.
+// After all are printed, marks the order as delivered.
+// ============================================================
 
-    for (JsonObject order : orders)
-    {
-        OrderItem item;
-        item.name = (const char *)order["productInfo"]["name"];
-        item.counterId = (const char *)order["counterId"];
-        item.productId = (const char *)order["productId"];
-        item.orderStatus = (const char *)order["orderStatus"];
-        item.price = order["price"];
-        item.price = item.price / 100.0;
-        item.quantity = order["quantity"];
-        item.counterName = getCounterName(item.counterId);
-
-        // TODO
-        if (item.orderStatus == "OPEN")
-        {
-            groupedOrders[item.counterId].push_back(item);
-        }
-    }
-}
-
-void printGroupedOrders(String paymentId, String date, String time, String billNo, String storeId)
+void printGroupedOrders(String orderNumber, String date, String time, String billNo)
 {
     Serial.println("Printing Grouped Orders.");
 
@@ -84,16 +66,26 @@ void printGroupedOrders(String paymentId, String date, String time, String billN
         double quantityTotal = 0;
         int quantityCount = 0;
         int itemCount = 0;
-        String counterId = entry.first;
-        String counterName = getCounterName(counterId);
+        int stallId = entry.first;
 
-        Serial.println("Counter Name: " + counterName);
+        // Get stall name from the first item in this group
+        String stallName = "Counter";
+        if (!entry.second.empty())
+        {
+            stallName = entry.second[0].stallName;
+            if (stallName.isEmpty() || stallName == "null")
+            {
+                stallName = "Counter " + String(stallId);
+            }
+        }
+
+        Serial.println("Stall Name: " + stallName);
         if (entry.second.empty())
         {
             continue;
         }
 
-        printHeader(date, time, billNo, counterName);
+        printHeader(date, time, billNo, stallName);
 
         for (auto &item : entry.second)
         {
@@ -104,13 +96,20 @@ void printGroupedOrders(String paymentId, String date, String time, String billN
 
         if (noPaper())
         {
-            sendLog("Paper Out | Payment ID - " + paymentId + " | Counter -" + counterId);
+            sendLog("Paper Out | Order - " + orderNumber + " | Stall - " + String(stallId));
             return;
         }
         Serial.printf("itemCount: %d\ntotalQuantity: %d\ngrandTotal: %.2f\n",
                       itemCount, quantityCount, quantityTotal);
     }
+
+    // Mark order as delivered on the backend after successful print
+    markOrderDelivered(orderNumber);
 }
+
+// ============================================================
+// OTP GENERATION
+// ============================================================
 
 String generateOTP()
 {
@@ -132,6 +131,10 @@ String generateUniqueOTP(String oldOtp)
     return newOtp;
 }
 
+// ============================================================
+// TIMESTAMP PARSING
+// ============================================================
+
 String getTimeFromISO(String isoTimestamp)
 {
     int tIndex = isoTimestamp.indexOf('T');
@@ -152,6 +155,10 @@ String getDateFromISO(String isoTimestamp)
     return "";
 }
 
+// ============================================================
+// TIMING
+// ============================================================
+
 unsigned long calculateTimeTaken(unsigned long startTime, unsigned long endTime)
 {
     unsigned long resultTime = endTime - startTime;
@@ -159,60 +166,52 @@ unsigned long calculateTimeTaken(unsigned long startTime, unsigned long endTime)
     return resultTime;
 }
 
-void checkToken()
+// ============================================================
+// API KEY MANAGEMENT
+// Replaces old token checking. On boot, checks if an API key
+// is stored. If not, enters OTP-based pairing mode.
+// If stored, validates it against the backend.
+// ============================================================
+
+void checkApiKey()
 {
-    if (token.isEmpty())
+    if (apiKey.isEmpty())
     {
-        Serial.println("No token found in storage. Requesting new one...");
-        setupToken();
+        Serial.println("No API key found in storage. Starting pairing...");
+        setupPairing();
     }
     else
     {
-        Serial.print("Loaded stored token: ");
-        Serial.println(token);
+        Serial.print("Loaded stored API key: ");
+        Serial.println(apiKey);
+
+        // Validate the key is still recognized by the backend
+        if (!validateApiKey())
+        {
+            Serial.println("Stored API key is invalid. Re-pairing...");
+            sendLog("API Key invalid. Re-pairing required.");
+            displayStatus("API Key Invalid.\nRe-pairing...", 500);
+            clearApiKey();
+            apiKey = "";
+            setupPairing();
+        }
     }
 }
 
-void setNewToken()
+void requestNewPairing()
 {
-    token = "";
-    // Serial.println("Token Expired. Requesting new one...");
-    displayStatus("Token Expired.\nRequesting new one.", 300);
-    setupToken();
+    apiKey = "";
+    clearApiKey();
+    displayStatus("API Key Revoked.\nRe-pairing...", 300);
+    setupPairing();
     delay(1000);
     ESP.restart();
 }
 
-bool isInvalidId(String readedId)
-{
-    int indexCount = 0;
-
-    for (char c : readedId)
-    {
-        if (c == '$')
-        {
-            indexCount++;
-        }
-    }
-
-    if (indexCount != 2)
-    {
-        displayStatus("Invalid ID, Try again!", 300);
-        return true;
-    }
-    
-    
-    int startIndex = readedId.indexOf('$');
-    int endIndex = readedId.lastIndexOf('$');
-
-    if (startIndex == -1 || endIndex == -1 || endIndex <= startIndex)
-    {
-        displayStatus("Invalid ID, Try again!", 300);
-        return true;
-    }
-    
-    return false;
-}
+// ============================================================
+// DEVICE IDENTIFICATION
+// Uses ESP32 chip MAC address as unique device ID.
+// ============================================================
 
 String getDeviceId()
 {
@@ -224,12 +223,15 @@ String getDeviceId()
     return String("Esp 32 - " + deviceId);
 }
 
+// ============================================================
+// ERROR HANDLERS
+// Adapted for Spring Boot response codes.
+// ============================================================
 
 void handleFailedResponse(int responseCode, String data)
 {
     if (responseCode < 0)
     {
-        // Serial.println("Failed to fetch data.Server busy or Wi-Fidown.Try again later.");
         sendLog("Negative response code - " + String(responseCode));
         displayStatus("WiFi has no internet.\nTry again.", 500);
         return;
@@ -237,8 +239,39 @@ void handleFailedResponse(int responseCode, String data)
 
     if (responseCode == 401)
     {
-        sendLog("Token Expired: " + String(responseCode));
-        setNewToken();
+        // API key is invalid or revoked
+        sendLog("API Key Invalid/Revoked: " + String(responseCode));
+        requestNewPairing();
+        return;
+    }
+
+    if (responseCode == 400)
+    {
+        // Order already completed/fulfilled
+        JsonDocument doc;
+        DeserializationError error = deserializeJson(doc, data);
+        if (!error)
+        {
+            String message = doc["message"].as<String>();
+            if (message.indexOf("already") > -1 || message.indexOf("fulfilled") > -1 || message.indexOf("COMPLETED") > -1)
+            {
+                displayStatus("Bill Already Printed!", 500);
+                return;
+            }
+        }
+        displayStatus("Invalid Request.\nTry again.", 500);
+        return;
+    }
+
+    if (responseCode == 404)
+    {
+        displayStatus("Order Not Found!", 500);
+        return;
+    }
+
+    if (responseCode == 410)
+    {
+        displayStatus("Order Expired!", 500);
         return;
     }
 
@@ -249,39 +282,14 @@ void handleFailedResponse(int responseCode, String data)
         Serial.print("Fetched Data: ");
         Serial.println(data);
         String code = String(responseCode);
-
-        if (responseCode == 400)
-        {
-            JsonDocument doc;
-            DeserializationError error = deserializeJson(doc, data);
-
-            String errorCode = doc["code"];
-            String errorMessage = doc["message"];
-            bool isOtherDeviceProcessing = errorMessage.indexOf("Multiple actions") > -1;
-            bool isBillAlreadyPrinted = errorMessage.indexOf("Order already served") > -1;
-
-            if (errorCode == "ERR_PBEE_0017" or isBillAlreadyPrinted)
-            {
-                displayStatus("Your bill is Already Printed.", 500);
-                return;
-            }
-
-            if (errorCode == "ERR_PBEE_0016" || isOtherDeviceProcessing)
-            {
-                displayStatus("Other Device processing\n your order.", 500);
-                return;
-            }
-        }
-
         sendLog("Something went wrong: " + code);
-        displayStatus("Something went wrong.\nTry again." + code, 300);
+        displayStatus("Something went wrong.\nTry again. " + code, 300);
         return;
     }
 }
 
 void handleJsonError(DeserializationError error, String data)
 {
-
     sendLog("Order not found! JSON Error: " + String(error.c_str()));
     displayStatus("Order not found!", 500);
     Serial.print("Order not found! JSON Error: ");

@@ -9,18 +9,15 @@ void setupSystem()
     setupQrScanner();
     setupPrinter();
 
-    // TODO
-    // currentVersion = "1.2.6";
     currentVersion = readFirmwareVersion();
-    token = readToken();
+    apiKey = readApiKey();
 
     setupWifi();
     // checkFirmwareUpdate();
     sendLog("Firmware Version: " + currentVersion);
 
-    checkToken();
+    checkApiKey();
     displayStatus("Loading...", 100);
-    // fetchAndStoreCounters();
 
     Serial.println("System Started!");
 }
@@ -41,47 +38,51 @@ void manageSystem()
         return;
     }
 
-    String readedId;
     displayStatus("Ready to Scan!", 100);
 
-    // TODO
     if (isScannerAvailable())
     {
-        // TODO
-        readedId = scanOrderId();
-        // readedId = Serial.readStringUntil('\n');
+        String scannedData = scanOrderId();
 
-        if (readedId.isEmpty())
+        if (scannedData.isEmpty())
             return;
 
-        displayStatus("Qr Scanned.\nPlease wait.", 100);
+        displayStatus("QR Scanned.\nPlease wait.", 100);
         unsigned long startTime = millis();
 
-        readedId.trim();
-        Serial.println(readedId);
+        scannedData.trim();
+        Serial.println("Scanned: " + scannedData);
 
-        if (readedId == "TEST-PRINT")
+        // Handle test print command
+        if (scannedData == "TEST-PRINT")
         {
             displayStatus("Printing Demo Bill.", 100);
             printDemoTest();
             return;
         }
-        
-        if (isInvalidId(readedId))
+
+        // ============================================================
+        // NEW QR CODE FORMAT
+        // The QR code payload IS the order number directly.
+        // Example: "ORD-87A3B2D9"
+        // No more $PAYMENT_ID$ parsing needed.
+        // ============================================================
+        String orderNumber = scannedData;
+
+        // Basic validation: must not be empty and should look like an order number
+        if (orderNumber.isEmpty())
+        {
+            displayStatus("Invalid QR Code!", 300);
             return;
+        }
 
-        int startIndex = readedId.indexOf('$');
-        int endIndex = readedId.lastIndexOf('$');
-
-        String paymentId = readedId.substring(startIndex + 1, endIndex);
-        Serial.print("Payment ID: ");
-        Serial.println(paymentId);
+        Serial.print("Order Number: ");
+        Serial.println(orderNumber);
         unsigned long fetchingStartTime = millis();
 
         displayStatus("Getting Order Details.\nPlease wait.", 100);
 
-        String fetchedData;
-        fetchedData = getData(paymentId);
+        String fetchedData = getData(orderNumber);
 
         if (fetchedData.isEmpty())
         {
@@ -114,43 +115,75 @@ void manageSystem()
             DeserializationError error = deserializeJson(doc, data);
 
             if (error)
+            {
                 handleJsonError(error, data);
+                return;
+            }
 
-            // Common Details
-            String billNo = doc["data"]["orderId"].as<String>();
-            String dateTz = doc["data"]["dateTz"].as<String>();
-            String storeId = doc["data"]["storeId"].as<String>();
-            String timeStr = getTimeFromISO(dateTz);
-            String dateStr = getDateFromISO(dateTz);
-            String status = doc["data"]["status"].as<String>();
-            String paymentStatus = doc["data"]["paymentStatus"].as<String>();
+            // ============================================================
+            // NEW JSON STRUCTURE (Spring Boot backend)
+            // Fields are at root level — no "data" wrapper.
+            //
+            // Old (Positeasy):                   New (Spring Boot):
+            // doc["data"]["orderId"]        →    doc["displayOrderId"] or doc["orderNumber"]
+            // doc["data"]["status"]         →    doc["status"] ("PAID" = ready)
+            // doc["data"]["dateTz"]         →    doc["createdAt"]
+            // doc["data"]["order"]          →    doc["items"]
+            // item["productInfo"]["name"]   →    item["productName"]
+            // item["counterId"]             →    item["stallId"]
+            // item["price"] (paise)         →    item["price"] (rupees)
+            // ============================================================
 
-            if (billNo.isEmpty())
+            String billNo = doc["displayOrderId"] | doc["orderNumber"].as<const char *>();
+            String createdAt = doc["createdAt"].as<String>();
+            String status = doc["status"].as<String>();
+
+            String timeStr = getTimeFromISO(createdAt);
+            String dateStr = getDateFromISO(createdAt);
+
+            if (billNo.isEmpty() || billNo == "null")
+            {
+                // Fallback to orderNumber
+                billNo = doc["orderNumber"].as<String>();
+            }
+
+            if (billNo.isEmpty() || billNo == "null")
+            {
                 handleEmptyBillNo(billNo, responseCode);
-
-            if (paymentStatus != "COMPLETED")
-            {
-                displayStatus("Payment Pending!", 500);
                 return;
             }
 
-            // TODO
-            if (status == "COMPLETED")
+            // ============================================================
+            // STATUS MAPPING
+            // Spring Boot backend uses:
+            //   "PAID"      → ready to print (equivalent to old "OPEN")
+            //   "COMPLETED" → already printed/delivered
+            //   "DELIVERED" → already delivered
+            // ============================================================
+
+            if (status == "COMPLETED" || status == "DELIVERED")
             {
-                displayStatus("Your Bill is Already Printed!", 500);
+                displayStatus("Bill Already Printed!", 500);
                 return;
             }
 
-            // TODO
-            if (status == "OPEN")
+            if (status == "PAID")
             {
-                displayStatus("Your Bill - " + billNo + " is Printing!", 100);
+                displayStatus("Bill - " + billNo + " Printing!", 100);
 
-                JsonArray orderItems = doc["data"]["order"];
+                // Items are at root level: doc["items"]
+                JsonArray orderItems = doc["items"];
+
+                if (orderItems.isNull() || orderItems.size() == 0)
+                {
+                    sendLog("No items in order: " + orderNumber);
+                    displayStatus("Order has no items!", 500);
+                    return;
+                }
 
                 groupOrders(orderItems);
-                printGroupedOrders(paymentId, dateStr, timeStr, billNo, storeId);
-                displayStatus("Thank You!\nYour Bill - " + billNo + " is Printed!", 100);
+                printGroupedOrders(orderNumber, dateStr, timeStr, billNo);
+                displayStatus("Thank You!\nBill - " + billNo + " Printed!", 100);
 
                 unsigned long endTime = millis();
                 unsigned long totalTimeTaken = calculateTimeTaken(startTime, endTime);
@@ -159,6 +192,10 @@ void manageSystem()
                 Serial.println(" - seconds");
                 return;
             }
+
+            // Unknown status
+            sendLog("Unknown order status: " + status + " for order: " + orderNumber);
+            displayStatus("Order Status: " + status + "\nCannot print.", 500);
         }
         else
         {
