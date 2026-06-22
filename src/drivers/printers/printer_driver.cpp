@@ -118,9 +118,9 @@ bool noPaper()
     // Request real-time continuous paper sensor status (DLE EOT 4)
     printer.write(dle_eot_4, sizeof(dle_eot_4));
     
-    // Wait up to 50ms for the 1-byte response
+    // Wait up to 150ms for the 1-byte response
     unsigned long start = millis();
-    while (printer.available() < 1 && (millis() - start < 50))
+    while (printer.available() < 1 && (millis() - start < 150))
     {
         yield();
     }
@@ -141,6 +141,7 @@ bool noPaper()
         // Bit 2,3: 11 if roll paper near-end sensor detects paper not present.
         if ((status & 0x60) == 0x60 || (status & 0x0C) == 0x0C)
         {
+            printer.write(reset_command, sizeof(reset_command)); // Flush buffer to drop order
             return true; // Paper is OUT
         }
         else
@@ -149,8 +150,10 @@ bool noPaper()
         }
     }
     
-    // Default to paper OK if printer does not respond, to prevent stuck states
-    return false;
+    // Default to true (paper out / printer offline) if printer does not respond
+    // This strictly prevents the device from buffering print data to a dead printer
+    printer.write(reset_command, sizeof(reset_command)); // Flush buffer
+    return true;
 }
 
 void printDemoTest()
