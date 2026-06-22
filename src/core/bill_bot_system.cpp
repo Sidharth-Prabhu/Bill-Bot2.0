@@ -24,6 +24,11 @@ void setupSystem()
 
 void processScannedOrder(String scannedData)
 {
+    if (noPaper())
+    {
+        displayStatus("Sorry,Paper not Available!", 300);
+        return;
+    }
     displayStatus("QR Scanned.\nPlease wait.", 100);
     unsigned long startTime = millis();
 
@@ -133,6 +138,11 @@ void processScannedOrder(String scannedData)
 
         if (status == "PAID")
         {
+            if (noPaper())
+            {
+                displayStatus("Sorry,Paper not Available!", 300);
+                return;
+            }
             displayStatus("Bill - " + billNo + " Printing!", 100);
 
             // Items are at root level: doc["items"]
@@ -146,8 +156,14 @@ void processScannedOrder(String scannedData)
             }
 
             groupOrders(orderItems);
-            printGroupedOrders(orderNumber, dateStr, timeStr, billNo);
-            displayStatus("Thank You!\nBill - " + billNo + " Printed!", 100);
+            if (printGroupedOrders(orderNumber, dateStr, timeStr, billNo))
+            {
+                displayStatus("Thank You!\nBill - " + billNo + " Printed!", 100);
+            }
+            else
+            {
+                displayStatus("Sorry,Paper not Available!", 300);
+            }
 
             unsigned long endTime = millis();
             unsigned long totalTimeTaken = calculateTimeTaken(startTime, endTime);
@@ -176,12 +192,6 @@ void manageSystem()
     {
         displayStatus("WiFi Lost...", 300);
         openConfigPortal("Wi-Fi lost at runtime. Opening portal...", true);
-    }
-
-    if (noPaper())
-    {
-        displayStatus("Sorry,Paper not Available!", 100);
-        return;
     }
 
     displayStatus("Ready to Scan!", 100);

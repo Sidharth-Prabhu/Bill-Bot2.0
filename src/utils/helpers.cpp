@@ -57,9 +57,15 @@ void printEachItem(OrderItem item, int &quantityCount, double &quantityTotal, in
 // After all are printed, marks the order as delivered.
 // ============================================================
 
-void printGroupedOrders(String orderNumber, String date, String time, String billNo)
+bool printGroupedOrders(String orderNumber, String date, String time, String billNo)
 {
     Serial.println("Printing Grouped Orders.");
+
+    if (noPaper())
+    {
+        Serial.println("Paper Out before starting printGroupedOrders");
+        return false;
+    }
 
     for (auto &entry : groupedOrders)
     {
@@ -97,7 +103,7 @@ void printGroupedOrders(String orderNumber, String date, String time, String bil
         if (noPaper())
         {
             sendLog("Paper Out | Order - " + orderNumber + " | Stall - " + String(stallId));
-            return;
+            return false;
         }
         Serial.printf("itemCount: %d\ntotalQuantity: %d\ngrandTotal: %.2f\n",
                       itemCount, quantityCount, quantityTotal);
@@ -105,6 +111,7 @@ void printGroupedOrders(String orderNumber, String date, String time, String bil
 
     // Mark order as delivered on the backend after successful print
     markOrderDelivered(orderNumber);
+    return true;
 }
 
 // ============================================================
