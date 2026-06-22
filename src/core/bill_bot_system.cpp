@@ -22,6 +22,152 @@ void setupSystem()
     Serial.println("System Started!");
 }
 
+void processScannedOrder(String scannedData)
+{
+    displayStatus("QR Scanned.\nPlease wait.", 100);
+    unsigned long startTime = millis();
+
+    scannedData.trim();
+    Serial.println("Scanned: " + scannedData);
+
+    // Handle test print command
+    if (scannedData == "TEST-PRINT")
+    {
+        displayStatus("Printing Demo Bill.", 100);
+        printDemoTest();
+        return;
+    }
+
+    // ============================================================
+    // NEW QR CODE FORMAT
+    // The QR code payload IS the order number directly.
+    // Example: "ORD-87A3B2D9"
+    // No more $PAYMENT_ID$ parsing needed.
+    // ============================================================
+    String orderNumber = scannedData;
+
+    // Basic validation: must not be empty and should look like an order number
+    if (orderNumber.isEmpty())
+    {
+        displayStatus("Invalid QR Code!", 300);
+        return;
+    }
+
+    Serial.print("Order Number: ");
+    Serial.println(orderNumber);
+    unsigned long fetchingStartTime = millis();
+
+    displayStatus("Getting Order Details.\nPlease wait.", 100);
+
+    String fetchedData = getData(orderNumber);
+
+    if (fetchedData.isEmpty())
+    {
+        Serial.println("Failed to fetch data.");
+        sendLog("Fetched Data is Empty.");
+        displayStatus("Server busy.Try again later.", 300);
+        return;
+    }
+
+    int separatorIndex = fetchedData.indexOf(':');
+    int responseCode = 0;
+    String data = "";
+
+    if (separatorIndex > 0)
+    {
+        responseCode = fetchedData.substring(0, separatorIndex).toInt();
+        data = fetchedData.substring(separatorIndex + 1);
+    }
+
+    unsigned long fetchingEndTime = millis();
+    unsigned long fetchingTimeTaken = calculateTimeTaken(fetchingStartTime, fetchingEndTime);
+
+    Serial.print("Time Taken for Fetching Data: ");
+    Serial.print(fetchingTimeTaken);
+    Serial.println(" - seconds");
+
+    if (responseCode >= 200 && responseCode < 300)
+    {
+        JsonDocument doc;
+        DeserializationError error = deserializeJson(doc, data);
+
+        if (error)
+        {
+            handleJsonError(error, data);
+            return;
+        }
+
+        // ============================================================
+        // NEW JSON STRUCTURE (Spring Boot backend)
+        // Fields are at root level — no "data" wrapper.
+        // ============================================================
+
+        String billNo = doc["displayOrderId"] | doc["orderNumber"].as<const char *>();
+        String createdAt = doc["createdAt"].as<String>();
+        String status = doc["status"].as<String>();
+
+        String timeStr = getTimeFromISO(createdAt);
+        String dateStr = getDateFromISO(createdAt);
+
+        if (billNo.isEmpty() || billNo == "null")
+        {
+            // Fallback to orderNumber
+            billNo = doc["orderNumber"].as<String>();
+        }
+
+        if (billNo.isEmpty() || billNo == "null")
+        {
+            handleEmptyBillNo(billNo, responseCode);
+            return;
+        }
+
+        // ============================================================
+        // STATUS MAPPING
+        // ============================================================
+
+        if (status == "COMPLETED" || status == "DELIVERED")
+        {
+            displayStatus("Bill Already Printed!", 500);
+            return;
+        }
+
+        if (status == "PAID")
+        {
+            displayStatus("Bill - " + billNo + " Printing!", 100);
+
+            // Items are at root level: doc["items"]
+            JsonArray orderItems = doc["items"];
+
+            if (orderItems.isNull() || orderItems.size() == 0)
+            {
+                sendLog("No items in order: " + orderNumber);
+                displayStatus("Order has no items!", 500);
+                return;
+            }
+
+            groupOrders(orderItems);
+            printGroupedOrders(orderNumber, dateStr, timeStr, billNo);
+            displayStatus("Thank You!\nBill - " + billNo + " Printed!", 100);
+
+            unsigned long endTime = millis();
+            unsigned long totalTimeTaken = calculateTimeTaken(startTime, endTime);
+            Serial.print("Total Time taken: ");
+            Serial.print(totalTimeTaken);
+            Serial.println(" - seconds");
+            return;
+        }
+
+        // Unknown status
+        sendLog("Unknown order status: " + status + " for order: " + orderNumber);
+        displayStatus("Order Status: " + status + "\nCannot print.", 500);
+    }
+    else
+    {
+        handleFailedResponse(responseCode, data);
+        return;
+    }
+}
+
 void manageSystem()
 {
     handleDisplay();
@@ -43,164 +189,10 @@ void manageSystem()
     if (isScannerAvailable())
     {
         String scannedData = scanOrderId();
-
-        if (scannedData.isEmpty())
-            return;
-
-        displayStatus("QR Scanned.\nPlease wait.", 100);
-        unsigned long startTime = millis();
-
-        scannedData.trim();
-        Serial.println("Scanned: " + scannedData);
-
-        // Handle test print command
-        if (scannedData == "TEST-PRINT")
+        if (!scannedData.isEmpty())
         {
-            displayStatus("Printing Demo Bill.", 100);
-            printDemoTest();
-            return;
-        }
-
-        // ============================================================
-        // NEW QR CODE FORMAT
-        // The QR code payload IS the order number directly.
-        // Example: "ORD-87A3B2D9"
-        // No more $PAYMENT_ID$ parsing needed.
-        // ============================================================
-        String orderNumber = scannedData;
-
-        // Basic validation: must not be empty and should look like an order number
-        if (orderNumber.isEmpty())
-        {
-            displayStatus("Invalid QR Code!", 300);
-            return;
-        }
-
-        Serial.print("Order Number: ");
-        Serial.println(orderNumber);
-        unsigned long fetchingStartTime = millis();
-
-        displayStatus("Getting Order Details.\nPlease wait.", 100);
-
-        String fetchedData = getData(orderNumber);
-
-        if (fetchedData.isEmpty())
-        {
-            Serial.println("Failed to fetch data.");
-            sendLog("Fetched Data is Empty.");
-            displayStatus("Server busy.Try again later.", 300);
-            return;
-        }
-
-        int separatorIndex = fetchedData.indexOf(':');
-        int responseCode = 0;
-        String data = "";
-
-        if (separatorIndex > 0)
-        {
-            responseCode = fetchedData.substring(0, separatorIndex).toInt();
-            data = fetchedData.substring(separatorIndex + 1);
-        }
-
-        unsigned long fetchingEndTime = millis();
-        unsigned long fetchingTimeTaken = calculateTimeTaken(fetchingStartTime, fetchingEndTime);
-
-        Serial.print("Time Taken for Fetching Data: ");
-        Serial.print(fetchingTimeTaken);
-        Serial.println(" - seconds");
-
-        if (responseCode >= 200 && responseCode < 300)
-        {
-            JsonDocument doc;
-            DeserializationError error = deserializeJson(doc, data);
-
-            if (error)
-            {
-                handleJsonError(error, data);
-                return;
-            }
-
-            // ============================================================
-            // NEW JSON STRUCTURE (Spring Boot backend)
-            // Fields are at root level — no "data" wrapper.
-            //
-            // Old (Positeasy):                   New (Spring Boot):
-            // doc["data"]["orderId"]        →    doc["displayOrderId"] or doc["orderNumber"]
-            // doc["data"]["status"]         →    doc["status"] ("PAID" = ready)
-            // doc["data"]["dateTz"]         →    doc["createdAt"]
-            // doc["data"]["order"]          →    doc["items"]
-            // item["productInfo"]["name"]   →    item["productName"]
-            // item["counterId"]             →    item["stallId"]
-            // item["price"] (paise)         →    item["price"] (rupees)
-            // ============================================================
-
-            String billNo = doc["displayOrderId"] | doc["orderNumber"].as<const char *>();
-            String createdAt = doc["createdAt"].as<String>();
-            String status = doc["status"].as<String>();
-
-            String timeStr = getTimeFromISO(createdAt);
-            String dateStr = getDateFromISO(createdAt);
-
-            if (billNo.isEmpty() || billNo == "null")
-            {
-                // Fallback to orderNumber
-                billNo = doc["orderNumber"].as<String>();
-            }
-
-            if (billNo.isEmpty() || billNo == "null")
-            {
-                handleEmptyBillNo(billNo, responseCode);
-                return;
-            }
-
-            // ============================================================
-            // STATUS MAPPING
-            // Spring Boot backend uses:
-            //   "PAID"      → ready to print (equivalent to old "OPEN")
-            //   "COMPLETED" → already printed/delivered
-            //   "DELIVERED" → already delivered
-            // ============================================================
-
-            if (status == "COMPLETED" || status == "DELIVERED")
-            {
-                displayStatus("Bill Already Printed!", 500);
-                return;
-            }
-
-            if (status == "PAID")
-            {
-                displayStatus("Bill - " + billNo + " Printing!", 100);
-
-                // Items are at root level: doc["items"]
-                JsonArray orderItems = doc["items"];
-
-                if (orderItems.isNull() || orderItems.size() == 0)
-                {
-                    sendLog("No items in order: " + orderNumber);
-                    displayStatus("Order has no items!", 500);
-                    return;
-                }
-
-                groupOrders(orderItems);
-                printGroupedOrders(orderNumber, dateStr, timeStr, billNo);
-                displayStatus("Thank You!\nBill - " + billNo + " Printed!", 100);
-
-                unsigned long endTime = millis();
-                unsigned long totalTimeTaken = calculateTimeTaken(startTime, endTime);
-                Serial.print("Total Time taken: ");
-                Serial.print(totalTimeTaken);
-                Serial.println(" - seconds");
-                return;
-            }
-
-            // Unknown status
-            sendLog("Unknown order status: " + status + " for order: " + orderNumber);
-            displayStatus("Order Status: " + status + "\nCannot print.", 500);
-        }
-        else
-        {
-            handleFailedResponse(responseCode, data);
-            return;
+            processScannedOrder(scannedData);
+            clearScannerBuffer();
         }
     }
 }

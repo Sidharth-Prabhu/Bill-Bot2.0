@@ -8,5 +8,6 @@
 void setupQrScanner();
 String scanOrderId();
 bool isScannerAvailable();
+void clearScannerBuffer();
 
 #endif

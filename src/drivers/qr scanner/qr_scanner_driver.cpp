@@ -17,3 +17,11 @@ bool isScannerAvailable()
 {
     return scanner.available() > 0;
 }
+
+void clearScannerBuffer()
+{
+    while (scanner.available() > 0)
+    {
+        scanner.read();
+    }
+}

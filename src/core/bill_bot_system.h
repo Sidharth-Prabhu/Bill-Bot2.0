@@ -17,4 +17,6 @@ void setupSystem();
 
 void manageSystem();
 
+void processScannedOrder(String scannedData);
+
 #endif
