@@ -4,7 +4,7 @@ HardwareSerial scanner(1);
 
 void setupQrScanner()
 {
-    scanner.begin(115200, SERIAL_8N1, scannerRxPin, scannerTxPin);
+    scanner.begin(115200, SERIAL_8N1, 16, 17);
 }
 
 String scanOrderId()

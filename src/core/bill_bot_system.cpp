@@ -15,12 +15,12 @@ void setupSystem()
     token = readToken();
 
     setupWifi();
-    checkFirmwareUpdate();
+    // checkFirmwareUpdate();
     sendLog("Firmware Version: " + currentVersion);
 
     checkToken();
     displayStatus("Loading...", 100);
-    fetchAndStoreCounters();
+    // fetchAndStoreCounters();
 
     Serial.println("System Started!");
 }
