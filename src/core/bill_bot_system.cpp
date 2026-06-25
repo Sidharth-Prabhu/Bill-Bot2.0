@@ -126,6 +126,42 @@ void processScannedOrder(String scannedData)
             return;
         }
 
+        // Robustly extract user name from different possible nested or root-level fields
+        String userName = "";
+        if (!doc["user"].isNull())
+        {
+            if (!doc["user"]["name"].isNull())
+            {
+                userName = doc["user"]["name"].as<String>();
+            }
+        }
+        if (userName.isEmpty() || userName == "null")
+        {
+            if (!doc["userName"].isNull())
+            {
+                userName = doc["userName"].as<String>();
+            }
+        }
+        if (userName.isEmpty() || userName == "null")
+        {
+            if (!doc["customerName"].isNull())
+            {
+                userName = doc["customerName"].as<String>();
+            }
+        }
+        if (userName.isEmpty() || userName == "null")
+        {
+            if (!doc["name"].isNull())
+            {
+                userName = doc["name"].as<String>();
+            }
+        }
+        userName.trim();
+        if (userName.equalsIgnoreCase("null"))
+        {
+            userName = "";
+        }
+
         // ============================================================
         // STATUS MAPPING
         // ============================================================
@@ -143,7 +179,15 @@ void processScannedOrder(String scannedData)
                 displayStatus("Sorry,Paper not Available!", 300);
                 return;
             }
-            displayStatus("Bill - " + billNo + " Printing!", 100);
+
+            if (!userName.isEmpty())
+            {
+                displayStatus("Order for " + userName + "\n" + billNo, 100);
+            }
+            else
+            {
+                displayStatus(billNo, 100);
+            }
 
             // Items are at root level: doc["items"]
             JsonArray orderItems = doc["items"];
@@ -158,7 +202,14 @@ void processScannedOrder(String scannedData)
             groupOrders(orderItems);
             if (printGroupedOrders(orderNumber, dateStr, timeStr, billNo))
             {
-                displayStatus("Thank You!\nBill - " + billNo + " Printed!", 100);
+                if (!userName.isEmpty())
+                {
+                    displayStatus("Thank You!\nOrder for " + userName + "\n" + billNo + " Printed!", 100);
+                }
+                else
+                {
+                    displayStatus("Thank You!\n" + billNo + " Printed!", 100);
+                }
             }
             else
             {
