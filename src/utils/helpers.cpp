@@ -57,7 +57,7 @@ void printEachItem(OrderItem item, int &quantityCount, double &quantityTotal, in
 // After all are printed, marks the order as delivered.
 // ============================================================
 
-bool printGroupedOrders(String orderNumber, String date, String time, String billNo)
+bool printGroupedOrders(String orderNumber, String date, String time, String billNo, String userName)
 {
     Serial.println("Printing Grouped Orders.");
 
@@ -91,7 +91,7 @@ bool printGroupedOrders(String orderNumber, String date, String time, String bil
             continue;
         }
 
-        printHeader(date, time, billNo, stallName);
+        printHeader(date, time, billNo, stallName, userName);
 
         for (auto &item : entry.second)
         {

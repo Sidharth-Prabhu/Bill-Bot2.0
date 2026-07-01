@@ -48,6 +48,6 @@ void handleEmptyBillNo(String billNo, int responseCode);
 // Order grouping (group items by stall for separate counter prints)
 extern std::map<int, std::vector<OrderItem>> groupedOrders;
 void groupOrders(JsonArray orders);
-bool printGroupedOrders(String orderNumber, String date, String time, String billNo);
+bool printGroupedOrders(String orderNumber, String date, String time, String billNo, String userName = "");
 
 #endif

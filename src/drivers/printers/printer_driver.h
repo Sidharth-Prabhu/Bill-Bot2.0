@@ -7,7 +7,7 @@
 
 void setupPrinter();
 
-void printHeader(String date, String time, String billNo,String counterName);
+void printHeader(String date, String time, String billNo, String counterName, String userName = "");
 
 void printItem(String name, int quantity, double price, double total);
 

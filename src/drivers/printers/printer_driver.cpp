@@ -31,7 +31,7 @@ void setupPrinter()
     printer.write(reset_command, sizeof(reset_command));
 }
 
-void printHeader(String date, String time, String billNo, String counterName)
+void printHeader(String date, String time, String billNo, String counterName, String userName)
 {
     // Center alignment and bold for main canteen header
     printer.write(jusify_center_command, sizeof(jusify_center_command));
@@ -47,6 +47,10 @@ void printHeader(String date, String time, String billNo, String counterName)
     
     printer.printf("BILL NO: %s\n", billNo.c_str());
     printer.printf("%s %s\n", date.c_str(), time.c_str());
+    if (!userName.isEmpty())
+    {
+        printer.printf("Ordered by: %s\n", userName.c_str());
+    }
     
     printer.write(justify_left_command, sizeof(justify_left_command));
     printer.println(F("- - - - - - - - - - - - - - - -"));

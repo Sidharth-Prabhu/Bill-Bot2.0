@@ -161,6 +161,11 @@ void processScannedOrder(String scannedData)
         {
             userName = "";
         }
+        String fullCustomerName = userName;
+        if (!userName.isEmpty())
+        {
+            userName = truncateCustomerName(userName);
+        }
 
         // ============================================================
         // STATUS MAPPING
@@ -200,7 +205,7 @@ void processScannedOrder(String scannedData)
             }
 
             groupOrders(orderItems);
-            if (printGroupedOrders(orderNumber, dateStr, timeStr, billNo))
+            if (printGroupedOrders(orderNumber, dateStr, timeStr, billNo, fullCustomerName))
             {
                 if (!userName.isEmpty())
                 {

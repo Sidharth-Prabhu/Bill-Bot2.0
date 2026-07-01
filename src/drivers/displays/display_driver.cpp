@@ -104,3 +104,55 @@ void handleDisplay()
     ui_tick();
     delay(5);
 }
+
+LV_FONT_DECLARE(lv_font_montserrat_26);
+
+String truncateCustomerName(String userName)
+{
+    if (userName.isEmpty())
+    {
+        return userName;
+    }
+
+    // Label width is 90% of 320 = 288 px.
+    // Let's use a safe maximum width of 280 px to avoid wrapping.
+    const int maxWidthPx = 280;
+    String prefix = "Order for ";
+    String testStr = prefix + userName;
+
+    lv_point_t size;
+    // Measure string using LVGL's text size calculation with Montserrat 26 font
+    lv_txt_get_size(&size, testStr.c_str(), &lv_font_montserrat_26, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+
+    // If it already fits, return it as is
+    if (size.x <= maxWidthPx)
+    {
+        return userName;
+    }
+
+    // Otherwise, truncate character by character and append "..."
+    for (int len = userName.length() - 1; len >= 1; len--)
+    {
+        // Safe UTF-8 truncation: avoid ending on a continuation byte
+        int truncateAt = len;
+        while (truncateAt > 0 && (userName[truncateAt] & 0xC0) == 0x80)
+        {
+            truncateAt--;
+        }
+        
+        String truncated = userName.substring(0, truncateAt) + "...";
+        testStr = prefix + truncated;
+        lv_txt_get_size(&size, testStr.c_str(), &lv_font_montserrat_26, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        
+        if (size.x <= maxWidthPx)
+        {
+            return truncated;
+        }
+        
+        // Sync loop index in case we skipped continuation bytes
+        len = truncateAt;
+    }
+
+    // Fallback if name is extremely long or font issues: return up to 5 chars + "..."
+    return userName.substring(0, min((int)userName.length(), 5)) + "...";
+}
