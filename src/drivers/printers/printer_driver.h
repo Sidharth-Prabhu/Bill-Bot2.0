@@ -6,6 +6,7 @@
 #include <utils/constants.h>
 
 void setupPrinter();
+void printLogo();
 
 void printHeader(String date, String time, String billNo, String counterName, String userName = "");
 

@@ -1,4 +1,5 @@
 #include "printer_driver.h"
+#include "tillo_logo.h"
 
 HardwareSerial printer(2);
 
@@ -31,8 +32,45 @@ void setupPrinter()
     printer.write(reset_command, sizeof(reset_command));
 }
 
+void printLogo()
+{
+    // ESC/POS print raster bit image command:
+    // GS v 0 m xL xH yL yH d1...dk
+    // 0x1D, 0x76, 0x30, 0, xL, xH, yL, yH
+    uint16_t widthBytes = TILLO_LOGO_WIDTH / 8;
+    uint16_t height = TILLO_LOGO_HEIGHT;
+
+    uint8_t xL = widthBytes & 0xFF;
+    uint8_t xH = (widthBytes >> 8) & 0xFF;
+    uint8_t yL = height & 0xFF;
+    uint8_t yH = (height >> 8) & 0xFF;
+
+    uint8_t header[] = {0x1D, 0x76, 0x30, 0, xL, xH, yL, yH};
+
+    // Center align the logo
+    printer.write(jusify_center_command, sizeof(jusify_center_command));
+
+    // Write command header
+    printer.write(header, sizeof(header));
+
+    // Write image data from PROGMEM
+    for (uint32_t i = 0; i < widthBytes * height; i++)
+    {
+        printer.write(pgm_read_byte(&(TILLO_LOGO_DATA[i])));
+    }
+
+    // Newline to finish line print and add a small space below the logo
+    printer.println();
+    
+    // Reset alignment to left
+    printer.write(justify_left_command, sizeof(justify_left_command));
+}
+
 void printHeader(String date, String time, String billNo, String counterName, String userName)
 {
+    // Print the brand logo watermark at the top
+    printLogo();
+
     // Center alignment and bold for main canteen header
     printer.write(jusify_center_command, sizeof(jusify_center_command));
     printer.write(bold_on_command, sizeof(bold_on_command));
